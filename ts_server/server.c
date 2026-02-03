@@ -1,54 +1,54 @@
-#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdlib.h>
 
 #include <teamspeak/public_definitions.h>
 #include <teamspeak/public_errors.h>
 #include <teamspeak/serverlib.h>
 
-
 void onClientConnected(uint64 serverID, anyID clientID, uint64 channelID, unsigned int* removeClientError) {
-    printf("Client %u joined channel %llu on virtual server %llu\n", clientID, (unsigned long long)channelID, (unsigned long long)serverID);
+    printf("\nClient %u joined server\n", clientID);
+
+    char* nickname = NULL;
+    int inputMuted = 0;
+
+    if(ts3server_getClientVariableAsString(serverID, clientID, CLIENT_NICKNAME, &nickname) == ERROR_ok) {
+        printf("Nickname: '%s'\n", nickname);
+        ts3server_freeMemory(nickname);
+    } else puts("Error getting client nickname");
+
+    if(ts3server_getClientVariableAsInt(serverID, clientID, CLIENT_INPUT_MUTED, &inputMuted) == ERROR_ok)
+        printf("Microphone status: %s\n", inputMuted == MUTEINPUT_MUTED ? "MUTED" : "ACTIVE");
 }
 
 void onClientDisconnected(uint64 serverID, anyID clientID, uint64 channelID) {
-    printf("Client %u left channel %llu on virtual server %llu\n", clientID, (unsigned long long)channelID, (unsigned long long)serverID);
-}
-
-void onClientMoved(uint64 serverID, anyID clientID, uint64 oldChannelID, uint64 newChannelID) {
-    printf("Client %u moved from channel %llu to channel %llu on virtual server %llu\n", clientID, (unsigned long long)oldChannelID, (unsigned long long)newChannelID, (unsigned long long)serverID);
+    printf("\nClient %u left channel %lu on virtual server %lu\n", clientID, channelID, serverID);
 }
 
 void onChannelCreated(uint64 serverID, anyID invokerClientID, uint64 channelID) {
-    printf("Channel %llu created by %u on virtual server %llu\n", (unsigned long long)channelID, invokerClientID, (unsigned long long)serverID);
+    uint64* channels;
+    if (ts3server_getChannelList(serverID, &channels) == ERROR_ok) {
+        for (int i = 0; channels[i] != 0; i++)
+            printf("Channel ID: %lu\n", channels[i]);
+        ts3server_freeMemory(channels);
+    }
 }
 
-void onChannelEdited(uint64 serverID, anyID invokerClientID, uint64 channelID) {
-    printf("Channel %llu edited by %u on virtual server %llu\n", (unsigned long long)channelID, invokerClientID, (unsigned long long)serverID);
+void onClientMoved(uint64 serverID, anyID clientID, uint64 oldChannelID, uint64 newChannelID) {
+    printf("User %u moved from %lu channel to %lu channel", clientID, oldChannelID, newChannelID);
 }
 
 void onChannelDeleted(uint64 serverID, anyID invokerClientID, uint64 channelID) {
-    printf("Channel %llu deleted by %u on virtual server %llu\n", (unsigned long long)channelID, invokerClientID, (unsigned long long)serverID);
-}
-
-void onClientStartTalkingEvent(uint64 serverID, anyID clientID) {
-    printf("onClientStartTalkingEvent serverID=%llu, clientID=%u\n", (unsigned long long)serverID, clientID);
-}
-
-void onClientStopTalkingEvent(uint64 serverID, anyID clientID) {
-    printf("onClientStopTalkingEvent serverID=%llu, clientID=%u\n", (unsigned long long)serverID, clientID);
-}
-
-bool onUserLoggingMessageEvent(const char* logMessage, int logLevel, const char* logChannel, uint64 logID, const char* logTime, const char* completeLogString) {
-    if(logLevel == LogLevel_CRITICAL) {
-        puts("Error in UserLoggingMessageEvent");
-        return false;
+    uint64* channels;
+    printf("deleted %lu channel\n", channelID);
+    if (ts3server_getChannelList(serverID, &channels) == ERROR_ok) {
+        puts("Channel list:");
+        for (int i = 0; channels[i] != 0; i++)
+            printf("Channel ID: %lu\n", channels[i]);
+        ts3server_freeMemory(channels);
     }
-    puts("Success in UserLoggingMessageEvent");
-    return true;
 }
-
 
 bool writeKeyPairToFile(const char *fileName, const char* keyPair) {
     FILE *file = fopen(fileName, "w");
@@ -65,10 +65,9 @@ bool writeKeyPairToFile(const char *fileName, const char* keyPair) {
     }
     fclose(file);
 
-    printf("Wrote keypair '%s' to file '%s'.\n", keyPair, fileName);
+    printf("Keypair saved to file '%s'.\n", fileName);
     return true;
 }
-
 
 bool readKeyPairFromFile(const char *fileName, char *keyPair) {
     FILE *file = fopen(fileName, "r");
@@ -85,35 +84,25 @@ bool readKeyPairFromFile(const char *fileName, char *keyPair) {
     }
     fclose(file);
 
-    printf("Read keypair '%s' from file '%s'.\n", keyPair, fileName);
+    printf("Keypair loaded from file '%s'.\n", fileName);
     return true;
 }
 
-
 bool initializeServerLib(struct ServerLibFunctions *funcs) {
-    memset(funcs, 0, sizeof(struct ServerLibFunctions));
     funcs->onClientConnected         = onClientConnected;
     funcs->onClientDisconnected      = onClientDisconnected;
-    funcs->onClientMoved             = onClientMoved;
     funcs->onChannelCreated          = onChannelCreated;
-    funcs->onChannelEdited           = onChannelEdited;
     funcs->onChannelDeleted          = onChannelDeleted;
-    funcs->onUserLoggingMessageEvent = onUserLoggingMessageEvent;
-    funcs->onClientStartTalkingEvent = onClientStartTalkingEvent;
-    funcs->onClientStopTalkingEvent  = onClientStopTalkingEvent;
+    funcs->onClientMoved             = onClientMoved;
 
-    unsigned int error = ts3server_initServerLib(funcs, LogType_FILE | LogType_CONSOLE | LogType_USERLOGGING, NULL);
-    if (error != ERROR_ok) {
-        char* errormsg;
-        printf("Error initializing serverlib - %s\n", errormsg);
-        ts3server_freeMemory(errormsg);
+    if (ts3server_initServerLib(funcs, LogType_NONE, NULL) != ERROR_ok) {
+        puts("Error initializing serverlib");
         return false;
     }
-    
+
     puts("Success initializing Teamspeak library");
     return true;
 }
-
 
 void buildKeyPairFileName(char *filename, const char *port) {
     strcpy(filename, "keypair_");
@@ -121,40 +110,27 @@ void buildKeyPairFileName(char *filename, const char *port) {
     strcat(filename, ".txt");
 }
 
-
 void loadOrCreateKeyPair(const char *filename, char *buffer, const char **keyPair) {
-    if(readKeyPairFromFile(filename, buffer)) {
+    if(readKeyPairFromFile(filename, buffer))
         *keyPair = buffer;
-    } else {
-        *keyPair = "";
-    }
+    else *keyPair = "";
 }
 
-
-bool createVirtualServerInstance(uint64 *server_id, const char *keyPair) {
-    unsigned int error = ts3server_createVirtualServer(9987, "0.0.0.0, ::", "TeamSpeak SDK TestServer", keyPair, 8, server_id);
-    if (error != ERROR_ok) {
-        char* errormsg;
-        printf("Error creating virtual server - %s\n", errormsg);
-        ts3server_freeMemory(errormsg);
+bool createVirtualServerInstance(uint64 *server_id, const char *keyPair, unsigned int port) {
+    if (ts3server_createVirtualServer(port, "0.0.0.0, ::", "TeamSpeak SDK TestServer", keyPair, 8, server_id) != ERROR_ok) {
+        puts("Error creating virtual server");
         return false;
     }
-    
+
     puts("Success creating virtual server");
     return true;
 }
 
-
 bool saveKeyPairIfNeeded(const uint64 *server_id, const char *buffer, const char *filename) {
     if(!*buffer) {
         char *keyPair;
-        unsigned int error = ts3server_getVirtualServerKeyPair(*server_id, &keyPair);
-        if(error != ERROR_ok) {
-            char* errormsg;
-            if(ts3server_getGlobalErrorMessage(error, &errormsg) == ERROR_ok) {
-                printf("Error querying keyPair - %s\n", errormsg);
-                ts3server_freeMemory(errormsg);
-            }
+        if(ts3server_getVirtualServerKeyPair(*server_id, &keyPair) != ERROR_ok) {
+            puts("Error saving key pair");
             return false;
         }
 
@@ -162,53 +138,42 @@ bool saveKeyPairIfNeeded(const uint64 *server_id, const char *buffer, const char
         ts3server_freeMemory(keyPair);
         return writeSuccess;
     }
-    
     return true;
 }
 
 
-bool configureServerSettings(const uint64 *server_id) {
-    unsigned int error = ts3server_setVirtualServerVariableAsString(*server_id, VIRTUALSERVER_WELCOMEMESSAGE, "Hello TeamSpeak 3");
-    if(error != ERROR_ok) {
-        printf("Error setting server welcomemessage: %d\n", error);
+bool configureServerSettings(const uint64 *server_id, const char* password) {
+    if(ts3server_setVirtualServerVariableAsString(*server_id, VIRTUALSERVER_PASSWORD, password) != ERROR_ok) {
+        puts("Error setting server password");
         return false;
     }
 
-    error = ts3server_setVirtualServerVariableAsString(*server_id, VIRTUALSERVER_PASSWORD, "secret");
-    if(error != ERROR_ok) {
-        printf("Error setting server password: %d\n", error);
+    if(ts3server_flushVirtualServerVariable(*server_id) != ERROR_ok) {
+        puts("Error flushing server variables");
         return false;
     }
 
-    error = ts3server_flushVirtualServerVariable(*server_id);
-    if(error != ERROR_ok) {
-        printf("Error flushing server variables: %d\n", error);
-        return false;
-    }
-    
     return true;
 }
 
 
 bool configureChannelCodecQuality(const uint64 *server_id) {
     uint64* channelList = NULL;
-    unsigned int error = ts3server_getChannelList(*server_id, &channelList);
-    if (error != ERROR_ok) {
-        printf("Couldn't get channel list: %d\n", error);
+    if (ts3server_getChannelList(*server_id, &channelList) != ERROR_ok) {
+        puts("Couldn't get channel list");
         return false;
     }
     
     for (uint64* channelIDPtr = channelList; *channelIDPtr != (uint64)NULL; ++channelIDPtr) {
-        error = ts3server_setChannelVariableAsInt(*server_id, *channelIDPtr, CHANNEL_CODEC_QUALITY, 10);
-        if (error != ERROR_ok) {
-            printf("Couldn't set channel codec quality: %d\n", error);
+        if (ts3server_setChannelVariableAsInt(*server_id, *channelIDPtr, CHANNEL_CODEC_QUALITY, 10) != ERROR_ok) {
+            puts("Couldn't set channel codec quality");
             ts3server_freeMemory(channelList);
             return false;
         }
         
-        error = ts3server_flushChannelVariable(*server_id, *channelIDPtr);
+        unsigned int error = ts3server_flushChannelVariable(*server_id, *channelIDPtr);
         if (error != ERROR_ok && error != ERROR_ok_no_update) {
-            printf("Error flushing channel variables: %d\n", error);
+            puts("Error flushing channel variables");
             ts3server_freeMemory(channelList);
             return false;
         }
@@ -220,62 +185,75 @@ bool configureChannelCodecQuality(const uint64 *server_id) {
 
 
 bool shutdownVirtualServer(const uint64 *server_id) {
-    unsigned int error = ts3server_stopVirtualServer(*server_id);
-    if(error != ERROR_ok) {
-        char* errormsg;
-        printf("Error stopping virtual server: %s\n", errormsg);
-        ts3server_freeMemory(errormsg);
+    puts("Shutdowning virtual server");
+    if(ts3server_stopVirtualServer(*server_id) != ERROR_ok) {
+        puts("Error stopping virtual server");
         return false;
     }
     return true;
 }
 
 
-bool destroyServerLib(void) {
-    unsigned int error = ts3server_destroyServerLib();
-    if(error != ERROR_ok) {
-        char* errormsg;
-        printf("Error destroying server lib: %s\n", errormsg);
-        ts3server_freeMemory(errormsg);
+bool destroyServerLib() {
+    puts("Destroying serverlib");
+    if(ts3server_destroyServerLib() != ERROR_ok) {
+        puts("Error destroying server lib");
         return false;
     }
     return true;
 }
 
 
-int main(void) {
+int main() {
+    puts("TeamSpeak 3 Server Starting...");
+
     char filename[20];
     char buffer[BUFSIZ] = {0};
     const char *keyPair;
     uint64 server_id;
-    struct ServerLibFunctions funcs;
+    struct ServerLibFunctions funcs = {0};
+    unsigned int port;
+    char password[20];
+    char port_char[6];
 
     if (!initializeServerLib(&funcs))
         return -1;
 
-    buildKeyPairFileName(filename, "9987");
+    puts("Input port: ");
+    scanf("%u", &port);
+    sprintf(port_char, "%u", port);
+    puts("Input password for virtual server: ");
+    scanf("%19s", password);
+
+
+    buildKeyPairFileName(filename, port_char);
     loadOrCreateKeyPair(filename, buffer, &keyPair);
 
-    if (!createVirtualServerInstance(&server_id, keyPair))
+    if (!createVirtualServerInstance(&server_id, keyPair, port))
         return -1;
 
     if (!saveKeyPairIfNeeded(&server_id, buffer, filename))
         return -1;
 
-    if (!configureServerSettings(&server_id))
-        return 1;
+    if (!configureServerSettings(&server_id, password))
+        return -1;
 
     if (!configureChannelCodecQuality(&server_id))
         return -1;
 
-    puts("\n--- Press Return to shutdown server and exit ---");
-    getchar();
+    printf("\n--- Press q to shutdown server and exit ---\n");
+    
+    while (1) {
+        char c = getchar();
+        if (c == 'q')
+            break;
+    }
 
     if (!shutdownVirtualServer(&server_id))
         return -1;
 
     if (!destroyServerLib())
         return -1;
-
+    exit(0);
     return 0;
 }
