@@ -25,40 +25,74 @@ Runs on any Linux device, including low-end VPS and single-board computers (Rasp
 
 ## Quick Start
 
-### 1. Compile
+### 1. Server Setup
+
+#### 1.1 Create `.env` file
+
+Before running the server, create a `.env` file in the **server project root**:
+
+```env
+PORT=9987
+PASSWORD=your_secret_password
 ```
+
+| Parameter | Description |
+|-----------|-------------|
+| `PORT` | Port for client connections (default: 9987) |
+| `PASSWORD` | Password for authentication |
+
+#### 1.2 Compile
+
+```bash
 gcc server.c -I./teamspeak_sdk/include -L./teamspeak_sdk/bin -lts3server -Wl,-rpath,'$ORIGIN/teamspeak_sdk/bin' -o server
 ```
 
-### 2. Run
+#### 1.3 Run
 
 ```bash
 ./server
 ```
 
-You will be prompted to enter:
-- **Port** (default: 9987)
-- **Password** (default: secret)
-
 ```
 TeamSpeak 3 Server Starting...
-
-Enter port (default 9987): 9987
-Enter password (default 'secret'): mypassword
-
-Starting server on port 9987 with password 'mypassword'
+Starting server on port 9987 with password 'your_secret_password'
 
 --- Server running. Press 'q' to shutdown ---
 ```
 
-### 3. Client Configuration
+### 2. Client Setup
 
-Clients need to create `.env` file in their project root:
+#### 2.1 Create `.env` file
+
+Create a `.env` file in the **client project root** with the same `PORT` and `PASSWORD` as the server:
 
 ```env
 IP=YOUR_SERVER_IP
 PORT=9987
-PASSWORD=mypassword
+PASSWORD=your_secret_password
+```
+
+| Parameter | Description |
+|-----------|-------------|
+| `IP` | Server IP address |
+| `PORT` | Must match server `PORT` |
+| `PASSWORD` | Must match server `PASSWORD` |
+
+#### 2.2 Connect
+
+After the server is running, launch the client. If `PORT` and `PASSWORD` match the server configuration, the connection will be established successfully.
+
+## Configuration Summary
+
+```
++------------------+                    +------------------+
+|     SERVER       |                    |     CLIENT       |
++------------------+                    +------------------+
+| .env             |                    | .env             |
+| ├─ PORT=9987     | ◄── must match ──► | ├─ PORT=9987     |
+| └─ PASSWORD=xxx  | ◄── must match ──► | ├─ PASSWORD=xxx  |
++------------------+                    | └─ IP=server_ip  |
+                                        +------------------+
 ```
 
 ## Usage
