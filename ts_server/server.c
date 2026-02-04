@@ -7,6 +7,47 @@
 #include <teamspeak/public_errors.h>
 #include <teamspeak/serverlib.h>
 
+int load_env(const char* filename, unsigned int* port, char** password) {
+    FILE* file = fopen(filename, "r");
+    if (!file) return 0;
+
+    char* port_str = NULL;
+    char line[64];
+
+    while (fgets(line, sizeof(line), file)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0' || line[0] == '#') continue;
+
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+
+        *eq = '\0';
+        const char* key = line;
+        const char* value = eq + 1;
+
+        if (strcmp(key, "PORT") == 0) {
+            free(port_str);
+            port_str = strdup(value);
+        } else if (strcmp(key, "PASSWORD") == 0) {
+            free(*password);
+            *password = strdup(value);
+        }
+    }
+    fclose(file);
+
+    if (port_str) {
+        *port = (unsigned int)atoi(port_str);
+        free(port_str);
+    }
+
+    if (*port && *password)
+        return 1;
+
+    puts("Error reading .env file");
+    free(*password); *password = NULL;
+    return 0;
+}
+
 void onClientConnected(uint64 serverID, anyID clientID, uint64 channelID, unsigned int* removeClientError) {
     printf("\nClient %u joined server\n", clientID);
 
@@ -117,12 +158,12 @@ void loadOrCreateKeyPair(const char *filename, char *buffer, const char **keyPai
 }
 
 bool createVirtualServerInstance(uint64 *server_id, const char *keyPair, unsigned int port) {
-    if (ts3server_createVirtualServer(port, "0.0.0.0, ::", "TeamSpeak SDK TestServer", keyPair, 8, server_id) != ERROR_ok) {
+    if (ts3server_createVirtualServer(port, "0.0.0.0, ::", "TeamSpeak server", keyPair, 8, server_id) != ERROR_ok) {
         puts("Error creating virtual server");
         return false;
     }
 
-    puts("Success creating virtual server");
+    puts("Success created virtual server");
     return true;
 }
 
@@ -138,6 +179,7 @@ bool saveKeyPairIfNeeded(const uint64 *server_id, const char *buffer, const char
         ts3server_freeMemory(keyPair);
         return writeSuccess;
     }
+    puts("Success saved key pair");
     return true;
 }
 
@@ -153,6 +195,7 @@ bool configureServerSettings(const uint64 *server_id, const char* password) {
         return false;
     }
 
+    puts("Success configured server settings");
     return true;
 }
 
@@ -213,35 +256,32 @@ int main() {
     uint64 server_id;
     struct ServerLibFunctions funcs = {0};
     unsigned int port;
-    char password[20];
+    char *password = NULL;
     char port_char[6];
 
     if (!initializeServerLib(&funcs))
-        return -1;
+        exit(-1);
 
-    puts("Input port: ");
-    scanf("%u", &port);
+    if (!load_env(".env", &port, &password))
+        exit(-1);
+
     sprintf(port_char, "%u", port);
-    puts("Input password for virtual server: ");
-    scanf("%19s", password);
-
-
     buildKeyPairFileName(filename, port_char);
     loadOrCreateKeyPair(filename, buffer, &keyPair);
 
     if (!createVirtualServerInstance(&server_id, keyPair, port))
-        return -1;
+        exit(-1);
 
     if (!saveKeyPairIfNeeded(&server_id, buffer, filename))
-        return -1;
+        exit(-1);
 
     if (!configureServerSettings(&server_id, password))
-        return -1;
+        exit(-1);
 
     if (!configureChannelCodecQuality(&server_id))
-        return -1;
+        exit(-1);
 
-    printf("\n--- Press q to shutdown server and exit ---\n");
+    puts("Press q to shutdown server and exit");
     
     while (1) {
         char c = getchar();
@@ -249,11 +289,8 @@ int main() {
             break;
     }
 
-    if (!shutdownVirtualServer(&server_id))
-        return -1;
-
-    if (!destroyServerLib())
-        return -1;
+    shutdownVirtualServer(&server_id);
+    destroyServerLib();
     exit(0);
     return 0;
 }
